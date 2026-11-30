@@ -79,7 +79,7 @@ func (c *Client) Discover(ctx context.Context) ([]Device, error) {
 	sent := 1
 	nextAttempt := time.Now().Add(interval)
 
-	found := make(map[string]string)
+	found := make(map[Device]struct{})
 	buffer := make([]byte, udpnet.MaxDatagramSize)
 
 	for {
@@ -104,7 +104,7 @@ func (c *Client) Discover(ctx context.Context) ([]Device, error) {
 				return nil, err
 			}
 		} else if name, ok := ParseOffer(buffer[:n]); ok {
-			found[addr.IP.String()] = name
+			found[Device{IP: addr.IP.String(), Name: name}] = struct{}{}
 		}
 
 		if sent < retries && !time.Now().Before(nextAttempt) {
@@ -130,12 +130,15 @@ func (c *Client) send() error {
 	return nil
 }
 
-func sortDevices(found map[string]string) []Device {
+func sortDevices(found map[Device]struct{}) []Device {
 	devices := make([]Device, 0, len(found))
-	for ip, name := range found {
-		devices = append(devices, Device{IP: ip, Name: name})
+	for device := range found {
+		devices = append(devices, device)
 	}
 	sort.Slice(devices, func(i, j int) bool {
+		if devices[i].IP == devices[j].IP {
+			return devices[i].Name < devices[j].Name
+		}
 		return lessIP(devices[i].IP, devices[j].IP)
 	})
 	return devices

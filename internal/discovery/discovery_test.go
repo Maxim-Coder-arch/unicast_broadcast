@@ -3,6 +3,7 @@ package discovery
 import (
 	"context"
 	"net"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -171,6 +172,59 @@ func TestClientWithoutServers(t *testing.T) {
 	}
 	if len(devices) != 0 {
 		t.Fatalf("без серверов найдено %+v", devices)
+	}
+}
+
+func TestClientFindsSeveralServersOnSameHost(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	first, err := NewServer("Alpha", ":0")
+	if err != nil {
+		t.Fatalf("NewServer(Alpha): %v", err)
+	}
+	defer first.Close()
+
+	port := first.LocalAddr().Port
+	second, err := NewServer("Beta", net.JoinHostPort("", strconv.Itoa(port)))
+	if err != nil {
+		t.Skipf("второй сервер на том же порту недоступен в этой системе: %v", err)
+	}
+	defer second.Close()
+
+	for _, server := range []*Server{first, second} {
+		server := server
+		go func() {
+			if err := server.Serve(ctx); err != nil {
+				t.Errorf("Serve(%s): %v", server.Name(), err)
+			}
+		}()
+	}
+
+	client, err := NewClient(net.JoinHostPort("127.255.255.255", strconv.Itoa(port)))
+	if err != nil {
+		t.Fatalf("NewClient(): %v", err)
+	}
+	defer client.Close()
+	client.Timeout = 700 * time.Millisecond
+	client.Retries = 2
+	client.Interval = 200 * time.Millisecond
+
+	devices, err := client.Discover(ctx)
+	if err != nil {
+		t.Fatalf("Discover(): %v", err)
+	}
+	if len(devices) != 2 {
+		t.Fatalf("найдено %d устройств, ожидалось 2: %+v", len(devices), devices)
+	}
+	names := []string{devices[0].Name, devices[1].Name}
+	if names[0] != "Alpha" || names[1] != "Beta" {
+		t.Errorf("имена устройств = %v, ожидались [Alpha Beta]", names)
+	}
+	for _, device := range devices {
+		if device.IP != "127.0.0.1" {
+			t.Errorf("адрес устройства = %q, ожидался 127.0.0.1", device.IP)
+		}
 	}
 }
 
