@@ -101,10 +101,18 @@ func TestUnicastCountsCallsAndBytes(t *testing.T) {
 	if result.Bytes != count*len(payload) {
 		t.Errorf("отправлено байт = %d, ожидалось %d", result.Bytes, count*len(payload))
 	}
-	if result.Elapsed <= 0 {
-		t.Errorf("время выполнения не измерено: %v", result.Elapsed)
+	if result.Elapsed < 0 {
+		t.Errorf("время выполнения отрицательное: %v", result.Elapsed)
 	}
 	waitForDelivery(t, listeners, 1)
+
+	manyResult, err := Unicast(conn, payload, net.IPv4(127, 0, 0, 1), basePort, 2000)
+	if err != nil {
+		t.Fatalf("Unicast(2000): %v", err)
+	}
+	if manyResult.Elapsed <= 0 {
+		t.Errorf("время серии из 2000 отправок не измерено: %v", manyResult.Elapsed)
+	}
 }
 
 func TestBroadcastCountsOneCall(t *testing.T) {
@@ -142,7 +150,7 @@ func TestBroadcastRepeatedAveragesTime(t *testing.T) {
 	defer conn.Close()
 
 	target := &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: basePort}
-	result, err := BroadcastRepeated(conn, make([]byte, 100), target, 200)
+	result, err := BroadcastRepeated(conn, make([]byte, 100), target, 2000)
 	if err != nil {
 		t.Fatalf("BroadcastRepeated(): %v", err)
 	}
